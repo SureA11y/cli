@@ -1416,7 +1416,7 @@ async function createBrowserScanner(engineOptions, runOnly, args, customRules, p
 
   async function scanPage(page) {
     await page.evaluate(() => window.a11ycore.waitForPageReady());
-    const outcome = await page.evaluate(
+    const sent = await page.evaluate(
       ({ context, options, only }) => {
         // The style sheets the page can't read are fetched first where the
         // bundle can (core 1.14 and later); an older one scans as it is.
@@ -1424,15 +1424,21 @@ async function createBrowserScanner(engineOptions, runOnly, args, customRules, p
         const scan = engine.runa11yCoreInPageAsync
           ? () => engine.runa11yCoreInPageAsync(location.href, context, options, only)
           : () => engine.runa11yCoreInPage(location.href, context, options, only);
+        // Back as a JSON string: Playwright carries a large result faster
+        // that way than through its own serialization of the value.
         return Promise.resolve()
           .then(scan)
           .then(
-            (result) => ({ result }),
-            (err) => ({ error: { message: String(err && err.message), code: err && err.code } })
+            (result) => JSON.stringify({ result }),
+            (err) =>
+              JSON.stringify({
+                error: { message: String(err && err.message), code: err && err.code }
+              })
           );
       },
       { context: args.context || null, options: pageOptions, only: runOnly }
     );
+    const outcome = JSON.parse(sent);
     if (outcome.error) {
       const err = new Error(outcome.error.message);
       err.code = outcome.error.code;
