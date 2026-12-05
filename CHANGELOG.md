@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.7.1
+
+Tested with `@surea11y/core` 1.19.0 and `@surea11y/binding-base` 1.9.0; requires `@surea11y/core` 1.18.0 and `@surea11y/binding-base` 1.8.0, as before.
+
+### Changed
+
+- With `--browser`, each page's scan comes back from the browser as a JSON string, which Playwright carries faster than its own serialization of the result. The output is the same; a run with two widths takes 11–15% less time on a news site and on a page of every rule's fixtures.
+
 ## 1.7.0
 
 Requires `@surea11y/core` 1.18.0 and `@surea11y/binding-base` 1.8.0.
