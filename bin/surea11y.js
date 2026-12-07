@@ -15,6 +15,11 @@
  * See docs/CLI.md for the full option reference.
  */
 
+// Node's on-disk compile cache (22.1+): the engine is megabytes of source,
+// and compiling it is most of a short run's startup.
+const nodeModule = require('module');
+if (typeof nodeModule.enableCompileCache === 'function') nodeModule.enableCompileCache();
+
 const fs = require('fs');
 const path = require('path');
 
