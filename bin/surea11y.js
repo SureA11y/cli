@@ -1420,27 +1420,29 @@ async function createBrowserScanner(engineOptions, runOnly, args, customRules, p
   };
 
   async function scanPage(page) {
-    await page.evaluate(() => window.a11ycore.waitForPageReady());
+    // The wait for the page to be ready (it never rejects) and the scan in
+    // one call.
     const sent = await page.evaluate(
-      ({ context, options, only }) => {
-        // The style sheets the page can't read are fetched first where the
-        // bundle can (core 1.14 and later); an older one scans as it is.
-        const engine = window.a11ycore;
-        const scan = engine.runa11yCoreInPageAsync
-          ? () => engine.runa11yCoreInPageAsync(location.href, context, options, only)
-          : () => engine.runa11yCoreInPage(location.href, context, options, only);
-        // Back as a JSON string: Playwright carries a large result faster
-        // that way than through its own serialization of the value.
-        return Promise.resolve()
-          .then(scan)
-          .then(
-            (result) => JSON.stringify({ result }),
-            (err) =>
-              JSON.stringify({
-                error: { message: String(err && err.message), code: err && err.code }
-              })
-          );
-      },
+      ({ context, options, only }) =>
+        window.a11ycore.waitForPageReady().then(() => {
+          // The style sheets the page can't read are fetched first where the
+          // bundle can (core 1.14 and later); an older one scans as it is.
+          const engine = window.a11ycore;
+          const scan = engine.runa11yCoreInPageAsync
+            ? () => engine.runa11yCoreInPageAsync(location.href, context, options, only)
+            : () => engine.runa11yCoreInPage(location.href, context, options, only);
+          // Back as a JSON string: Playwright carries a large result faster
+          // that way than through its own serialization of the value.
+          return Promise.resolve()
+            .then(scan)
+            .then(
+              (result) => JSON.stringify({ result }),
+              (err) =>
+                JSON.stringify({
+                  error: { message: String(err && err.message), code: err && err.code }
+                })
+            );
+        }),
       { context: args.context || null, options: pageOptions, only: runOnly }
     );
     const outcome = JSON.parse(sent);
