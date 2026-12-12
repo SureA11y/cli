@@ -756,17 +756,61 @@ const REVIEW_GROUPS = [
 
 // The likely failures that fail the run under --fail-on-lean: core's
 // leaningFailures (with --lean-fail-wcag-only, those of rules mapped to a
-// WCAG criterion in the target), at or above --fail-on-severity's level.
+// WCAG criterion in the target), each at or above --fail-on-severity's level
+// by its own severity, or its rule's on a core that gives none.
 function gatingLeaningFailures(result, args) {
   const { leaningFailures } = require('@surea11y/core');
   const severities = severityOf(result);
   return leaningFailures(result, { wcagOnly: Boolean(args.leanFailWcagOnly) }).filter((f) =>
-    countsForGate(severities[f.ruleId], args.failOnSeverity)
+    countsForGate(f.severity || severities[f.ruleId], args.failOnSeverity)
   );
 }
 
 function severityOf(result) {
   return Object.fromEntries(result.checksResults.map((r) => [r.ruleId, r.severity]));
+}
+
+// A finding's severity: its own where its rule grades its findings, else its
+// rule's. Cores before 1.20 have neither occurrenceSeverity nor graded findings.
+function findingSeverity(check, occurrence) {
+  const { occurrenceSeverity } = require('@surea11y/core');
+  if (typeof occurrenceSeverity === 'function') return occurrenceSeverity(check, occurrence);
+  return check.severity;
+}
+
+// What names a finding among a baseline's new occurrences. The location is
+// core's: the shadow hosts' selectors and the finding's, joined with " >>> ".
+function findingKey(ruleId, location, html, summary, frame) {
+  return JSON.stringify([ruleId, location, html, summary, frame || []]);
+}
+
+function occurrenceKey(ruleId, occurrence, frame) {
+  const hosts = Array.isArray(occurrence.shadowHostSelectors)
+    ? occurrence.shadowHostSelectors.filter((h) => typeof h === 'string' && h)
+    : [];
+  const location = occurrence.selector ? [...hosts, occurrence.selector].join(' >>> ') : '';
+  const html = typeof occurrence.html === 'string' ? occurrence.html : '';
+  return findingKey(ruleId, location, html, occurrence.summary, frame);
+}
+
+function newOccurrenceKey(o) {
+  return findingKey(o.ruleId, o.selector || '', o.html || '', o.summary, o.frame);
+}
+
+// The severity of each finding of a result's top frame, by findingKey; a
+// baseline's new occurrence not found here counts at its rule's.
+function findingSeverities(result) {
+  const out = new Map();
+  for (const r of result.checksResults) {
+    for (const occ of Array.isArray(r.occurrences) ? r.occurrences : []) {
+      if (occ) out.set(occurrenceKey(r.ruleId, occ), findingSeverity(r, occ));
+    }
+  }
+  return out;
+}
+
+function newOccurrenceSeverity(o, findings, severities) {
+  return findings.get(newOccurrenceKey(o)) || severities[o.ruleId];
 }
 
 function printSummary(
@@ -790,6 +834,23 @@ function printSummary(
         ? ruleResult.outcome
         : null)
     );
+  }
+
+  // A graded finding's own severity and why, under its summary.
+  function writeOwnSeverity(occ, indent) {
+    if (!occ.severity) return;
+    const why = occ.severityBasis && occ.severityBasis.why;
+    process.stdout.write(`${indent}severity: ${occ.severity}${why ? ` — ${why}` : ''}\n`);
+  }
+  const ownSeverities = new Map();
+  for (const r of result.checksResults) {
+    for (const occ of Array.isArray(r.occurrences) ? r.occurrences : []) {
+      if (occ && occ.severity) ownSeverities.set(occurrenceKey(r.ruleId, occ), occ.severity);
+    }
+  }
+  function ownSeverityLabel(o) {
+    const severity = ownSeverities.get(newOccurrenceKey(o));
+    return severity ? ` (${severity})` : '';
   }
 
   const byOutcome = { pass: 0, fail: 0, cantTell: 0, notApplicable: 0 };
@@ -913,6 +974,7 @@ function printSummary(
       );
       for (const occ of failOccurrences.slice(0, 5)) {
         process.stdout.write(`    - ${occ.selector || '(no selector)'}\n      ${occ.summary}\n`);
+        writeOwnSeverity(occ, '      ');
         if (occ.hint) process.stdout.write(`      hint: ${occ.hint}\n`);
         if (Array.isArray(occ.conditions)) {
           // Semicolons between: a condition's label has commas of its own.
@@ -931,14 +993,16 @@ function printSummary(
   if (leanFails.length) {
     leanFails.sort(
       (a, b) =>
-        severityRank(b.check.severity) - severityRank(a.check.severity) ||
+        severityRank(findingSeverity(b.check, b.occ)) -
+          severityRank(findingSeverity(a.check, a.occ)) ||
         a.check.ruleId.localeCompare(b.check.ruleId)
     );
     process.stdout.write(`LIKELY FAIL — confirm (${leanFails.length} occurrence(s)):\n`);
     for (const { check, occ } of leanFails.slice(0, 5)) {
       process.stdout.write(
-        `  - ${check.ruleId} (${check.severity}): ${occ.selector || '(no selector)'}\n    ${occ.summary}\n`
+        `  - ${check.ruleId} (${findingSeverity(check, occ)}): ${occ.selector || '(no selector)'}\n    ${occ.summary}\n`
       );
+      writeOwnSeverity(occ, '    ');
       if (occ.lean && occ.lean.why) process.stdout.write(`    why: ${occ.lean.why}\n`);
       if (occ.lean && occ.lean.caution) process.stdout.write(`    caution: ${occ.lean.caution}\n`);
     }
@@ -978,7 +1042,7 @@ function printSummary(
       process.stdout.write(`\nNEW (not in baseline, ${baselineMatch.newCount} occurrence(s)):\n`);
       for (const occ of baselineMatch.newOccurrences.slice(0, 5)) {
         process.stdout.write(
-          `  - ${occ.ruleId}: ${occ.selector || '(no selector)'}\n    ${occ.summary}\n`
+          `  - ${occ.ruleId}${ownSeverityLabel(occ)}: ${occ.selector || '(no selector)'}\n    ${occ.summary}\n`
         );
       }
       if (baselineMatch.newOccurrences.length > 5) {
@@ -996,7 +1060,7 @@ function printSummary(
         );
         for (const occ of lean.newOccurrences.slice(0, 5)) {
           process.stdout.write(
-            `  - ${occ.ruleId}: ${occ.selector || '(no selector)'}\n    ${occ.summary}\n`
+            `  - ${occ.ruleId}${ownSeverityLabel(occ)}: ${occ.selector || '(no selector)'}\n    ${occ.summary}\n`
           );
         }
         if (lean.newOccurrences.length > 5) {
@@ -2419,15 +2483,20 @@ async function runScan(args) {
         leanFail: Boolean(args.failOnLean)
       });
       const severities = severityOf(result);
+      const findings = findingSeverities(result);
       let gating = match.newOccurrences.filter((o) =>
-        countsForGate(severities[o.ruleId], args.failOnSeverity)
+        countsForGate(newOccurrenceSeverity(o, findings, severities), args.failOnSeverity)
       ).length;
       if (match.leanFail) {
         // Only the new likely failures --fail-on-lean gates on: with
         // --lean-fail-wcag-only, those of rules mapped to a WCAG criterion.
-        const gatingRules = new Set(gatingLeaningFailures(result, args).map((f) => f.ruleId));
+        const gatingKeys = new Set(
+          gatingLeaningFailures(result, args).map((f) =>
+            occurrenceKey(f.ruleId, f.occurrence, f.frame)
+          )
+        );
         const newOccurrences = match.leanFail.newOccurrences.filter((o) =>
-          gatingRules.has(o.ruleId)
+          gatingKeys.has(newOccurrenceKey(o))
         );
         match.leanFail = {
           ...match.leanFail,
