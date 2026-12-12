@@ -1335,9 +1335,11 @@ test('CLI: the pack example in docs/CLI.md prints the output it shows', () => {
   fs.writeFileSync(path.join(project, 'acme-policy-pack.js'), ACME_POLICY_PACK);
   const page = CLI_DOC.match(/cat > page\.html <<'HTML'\n([\s\S]*?)\nHTML\n/)[1];
   fs.writeFileSync(path.join(project, 'page.html'), page + '\n');
-  const expected = CLI_DOC.match(
+  const documented = CLI_DOC.match(
     /```\n(surea11y scan: file:\/\/\/path\/to\/page\.html\n[\s\S]*?)```/
   )[1];
+  // A core that doesn't grade its findings prints no severity line under them.
+  const expected = GRADED ? documented : documented.replace(/\n {6}severity: [^\n]+/g, '');
 
   const { stdout, status } = run(
     ['scan', './page.html', '--pack', './acme-policy-pack.js', '--profile', 'acme-web-2026'],
@@ -1499,9 +1501,22 @@ test('CLI: the summary counts the questions by review group and lists the likely
     stdout,
     /\n {2}needs review: likely fail: 2 {3}likely pass: 0 {3}needs a person: \d+\n/
   );
+  const heading = require('@surea11y/core')
+    .getChecksCatalog()
+    .find((x) => x.ruleId === 'heading-order').defaultSeverity;
+  // A core that grades its findings prints each one's severity and why under it.
+  const graded = String.raw`(?:\n {4}severity: [^\n]+)?`;
   assert.match(
     stdout,
-    /LIKELY FAIL — confirm \(2 occurrence\(s\)\):\n {2}- invalid-field-error-message \(serious\): #email\n {4}[^\n]+\n {4}why: [^\n]+\n {2}- heading-order \(minor\): html > body > main > h3\n {4}[^\n]+\n {4}why: The heading skips a level/
+    new RegExp(
+      String.raw`LIKELY FAIL — confirm \(2 occurrence\(s\)\):\n {2}- invalid-field-error-message \(serious\): #email\n {4}[^\n]+` +
+        graded +
+        String.raw`\n {4}why: [^\n]+\n {2}- heading-order \(` +
+        heading +
+        String.raw`\): html > body > main > h3\n {4}[^\n]+` +
+        graded +
+        String.raw`\n {4}why: The heading skips a level`
+    )
   );
   assert.doesNotMatch(stdout, /--fail-on-lean:/);
 });
@@ -1541,6 +1556,10 @@ test('CLI: --fail-on-lean follows --fail-on-severity', () => {
   const args = ['scan', page, ...LEAN_RULES, '--fail-on-lean', '--fail-on-severity'];
   assert.equal(run([...args, 'serious']).status, 1);
   assert.equal(run([...args, 'critical']).status, 0);
+  const levels = ['minor', 'moderate', 'serious', 'critical'];
+  const heading = require('@surea11y/core')
+    .getChecksCatalog()
+    .find((r) => r.ruleId === 'heading-order').defaultSeverity;
   const minorOnly = run([
     'scan',
     page,
@@ -1548,7 +1567,7 @@ test('CLI: --fail-on-lean follows --fail-on-severity', () => {
     'heading-order',
     '--fail-on-lean',
     '--fail-on-severity',
-    'moderate'
+    levels[levels.indexOf(heading) + 1]
   ]);
   assert.equal(minorOnly.status, 0);
 });
@@ -1633,7 +1652,7 @@ test('CLI: --write-baseline --fail-on-lean records the likely failures, and --ba
   assert.match(fresh.stdout, /baseline likely failures: 2 known, 1 new, 0 stale/);
   assert.match(
     fresh.stdout,
-    /NEW likely failures \(not in baseline, 1 occurrence\(s\)\):\n {2}- heading-order: /
+    /NEW likely failures \(not in baseline, 1 occurrence\(s\)\):\n {2}- heading-order(?: \([a-z]+\))?: /
   );
   const json = JSON.parse(
     run(['scan', changed, ...LEAN_RULES, '--fail-on-lean', '--baseline', baseline, '--json']).stdout

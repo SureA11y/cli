@@ -458,6 +458,7 @@ FAIL (2 rule(s)):
   img-alt-present  (serious, 1 fail occurrence(s))
     - html > body > main > img
       This <img> has no alt attribute.
+      severity: serious — A screen reader user gets no text for what the image shows, so its content is lost to them unless nearby text says the same.
       hint: Add an alt attribute that says what the image shows, or alt="" if the image is purely decorative.
 
 cantTell — needs human review (5 rule(s)): manual-review, media-alternative-transcript-evidence, no-autoplay-audio, page-title-patterns, video-caption
