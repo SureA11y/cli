@@ -169,10 +169,12 @@ The summary counts the questions by review group, as core's HTML report groups t
 
 LIKELY FAIL — confirm (2 occurrence(s)):
   - invalid-field-error-message (serious): #email
-    This field is marked invalid, but the error message aria-errormessage names is hidden.
+    This field is marked invalid, but the error message aria-errormessage names ("Bad") is hidden by hidden="" on <span id="err">.
+    severity: serious — A person the error doesn't reach, a screen reader user at least, must guess what is wrong with the field before they can correct it and go on.
     why: The error message tied to the field is hidden, so the error is probably not told.
-  - heading-order (minor): html > body > main > h3
-    This heading jumps from level 1 to level 3, skipping a level.
+  - heading-order (moderate): html > body > main > h3
+    This level-3 heading "Your details" follows the level-1 heading "Sign up", skipping a level.
+    severity: moderate — A screen reader user moving by headings may think a section is missing or misread how the sections nest, though the content can still be read.
     why: The heading skips a level after the one before it.
 ```
 
@@ -439,7 +441,7 @@ npx surea11y scan ./page.html --pack ./acme-policy-pack.js --profile acme-web-20
 
 ```
 surea11y scan: file:///path/to/page.html
-  engine: @surea11y/core 1.19.0
+  engine: @surea11y/core 1.20.0
   WCAG level reported: AA
   profile: acme-web-2026
   packs: @acme/a11y-policy@1.0.0

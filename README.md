@@ -25,7 +25,7 @@ $ surea11y scan ./index.html
 
 
 surea11y scan: file:///path/to/index.html
-  engine: @surea11y/core 1.19.0
+  engine: @surea11y/core 1.20.0
   pass: 16   fail: 4   cantTell: 4   notApplicable: 130
 
   occurrences by tier: fail: 4   cantTell: 4
@@ -33,9 +33,12 @@ surea11y scan: file:///path/to/index.html
 
 FAIL (4 rule(s)):
 
-  button-name-present  (serious, 1 fail occurrence(s))
+  button-name-present  (critical, 1 fail occurrence(s))
     - html > body > main > button
       This button has no accessible name.
+      severity: critical — The button has no name, so a screen reader user can't
+      tell what it does before pressing it, and speech input users can't call it
+      by name.
       hint: Give the button visible text, or name it with aria-label, so screen
       reader users know what it does.
 
@@ -44,6 +47,9 @@ FAIL (4 rule(s)):
       Element has insufficient color contrast (AAA) of 2.85:1 (foreground:
       #999999, background: #ffffff, font size: 16px, font weight: normal).
       Expected contrast ratio of 7:1 (normal text).
+      severity: serious — Many people with low vision can't read it without
+      zooming in or changing its colors: it is below 3:1, the lowest contrast
+      required of any text.
       hint: Change the text color, the background color, or both, so the
       contrast ratio reaches at least 7:1.
 
@@ -52,19 +58,27 @@ FAIL (4 rule(s)):
       Element has insufficient color contrast of 2.85:1 (foreground: #999999,
       background: #ffffff, font size: 16px, font weight: normal). Expected
       contrast ratio of 4.5:1 (normal text).
+      severity: serious — Many people with low vision can't read it without
+      zooming in or changing its colors: it is below 3:1, the lowest contrast
+      required of any text.
       hint: Change the text color, the background color, or both, so the
       contrast ratio reaches at least 4.5:1.
 
   img-alt-present  (serious, 1 fail occurrence(s))
     - html > body > main > img
       This <img> has no alt attribute.
+      severity: serious — A screen reader user gets no text for what the image
+      shows, so its content is lost to them unless nearby text says the same.
       hint: Add an alt attribute that says what the image shows, or alt="" if
       the image is purely decorative.
 
 LIKELY FAIL — confirm (1 occurrence(s)):
-  - heading-order (minor): html > body > main > h3
+  - heading-order (moderate): html > body > main > h3
     This level-3 heading "Details" follows the level-1 heading "Welcome",
     skipping a level.
+    severity: moderate — A screen reader user moving by headings may think a
+    section is missing or misread how the sections nest, though the content can
+    still be read.
     why: The heading skips a level after the one before it.
 
 cantTell — needs human review (4 rule(s)): heading-order, link-name-quality,
@@ -132,6 +146,8 @@ FAIL (2 rule(s)):
   img-alt-present  (serious, 1 fail occurrence(s))
     - html > body > main > img
       This <img> has no alt attribute.
+      severity: serious — A screen reader user gets no text for what the image
+      shows, so its content is lost to them unless nearby text says the same.
       hint: Add an alt attribute that says what the image shows, or alt="" if
       the image is purely decorative.
 
@@ -139,6 +155,8 @@ FAIL (2 rule(s)):
   does not fail the run)
     - html > body > main > h2
       This heading has no accessible name.
+      severity: minor — A screen reader user moving by headings lands on one
+      that announces nothing, a wasted step that hides no content.
 ...
 
 2 pages scanned: 1 with failures at serious or above.
