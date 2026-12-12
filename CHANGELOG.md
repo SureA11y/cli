@@ -2,6 +2,14 @@
 
 All notable changes to this package are documented here. This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+Tested with `@surea11y/core` 1.20.0; requires `@surea11y/core` 1.18.0 and `@surea11y/binding-base` 1.8.0, as before.
+
+### Changed
+
+- A rule that grades its findings (core 1.20) gives each failing or undecided finding a severity of its own. `--fail-on-severity` counts a new failure under `--baseline`, and a likely failure under `--fail-on-lean`, at its own severity rather than its rule's, so a moderate finding of a rule whose result is serious no longer fails a `--fail-on-severity serious` run. The summary gives a graded finding's severity and why under its summary, lists the likely failures by their own severity, and marks a new finding's in the baseline lists. With an older core, findings count at their rule's severity, as before. See [`docs/CLI.md`](./docs/CLI.md#failing-only-on-serious-problems).
+
 ## 1.7.2
 
 Tested with `@surea11y/core` 1.19.0 and `@surea11y/binding-base` 1.9.0; requires `@surea11y/core` 1.18.0 and `@surea11y/binding-base` 1.8.0, as before.

@@ -153,7 +153,9 @@ Every rule result has a severity: `critical`, `serious`, `moderate` or `minor` (
 surea11y scan ./dist/index.html --fail-on-severity serious
 ```
 
-A failing rule below the level is still listed, with "below --fail-on-severity serious, does not fail the run" next to it, and is in every report and in `--json` as usual. With `--baseline`, only *new* failures at the level count. With `--fail-on-lean`, so do only the likely failures of rules at the level or above. `fail` keeps its meaning, a definite violation; the option only chooses which ones stop the build. The summary lists failing rules most severe first.
+A failing rule below the level is still listed, with "below --fail-on-severity serious, does not fail the run" next to it, and is in every report and in `--json` as usual. With `--baseline`, only *new* failures at the level count. With `--fail-on-lean`, so do only the likely failures at the level or above.
+
+A rule can grade its findings (core 1.20): each failing or undecided finding then has a severity of its own, and the rule's result the highest of them. A new failure under `--baseline`, and a likely failure under `--fail-on-lean`, count at their own severity, so a moderate finding of a rule whose result is serious does not fail a `--fail-on-severity serious` run. The summary gives such a finding's severity and why, under its summary (`severity: moderate — …`). `fail` keeps its meaning, a definite violation; the option only chooses which ones stop the build. The summary lists failing rules most severe first.
 
 ## Questions that likely fail
 
@@ -186,7 +188,7 @@ surea11y scan ./dist/index.html --fail-on-lean --lean-fail-wcag-only --junit a11
 ```
 
 - The findings it counts are core's `leaningFailures(result)`: those of a rule whose every WCAG criterion is outside the scan's target are left out. The best-practice rules' facts lean fail without condition (a skipped heading level in `heading-order`), so `--lean-fail-wcag-only` counts only the likely failures of rules mapped to a WCAG criterion in the target (`{ wcagOnly: true }`). Above, `--fail-on-lean` counts both findings, and with `--lean-fail-wcag-only` only `invalid-field-error-message`'s (3.3.1).
-- With `--fail-on-severity`, only the likely failures of rules at that severity or above count.
+- With `--fail-on-severity`, only the likely failures at that severity or above count, each at its own severity where its rule grades its findings.
 - `--junit` reports a rule with a likely failure as a failing test (`leanFailAs: 'failure'`), saying why it likely fails, the lean's caution and the steps to confirm it, and `--sarif` raises each likely failure to `error` (`leanFailAs: 'error'`). Both follow `--lean-fail-wcag-only` (`leanFailWcagOnly`). Without `--fail-on-lean`, they report questions as before: skipped tests, and SARIF results below `error`.
 - The summary says how many of the likely failures listed fail the run (`--fail-on-lean: 1 of them fails the run`), and with several pages the closing line counts the pages "with failures or likely failures".
 - New leans arrive in minor releases of core, so an upgrade can turn a build red with nothing changed on the page. Accept the likely failures a page has with a baseline, below, or pin core's version.

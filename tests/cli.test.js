@@ -2157,3 +2157,136 @@ test('CLI: --time-budget takes a whole number above 0, and --allow-incomplete al
     /Warning: --allow-incomplete goes with --time-budget; it changes nothing here\./
   );
 });
+
+// --- core 1.20: a severity per finding ------------------------------------------------
+
+const GRADED = typeof require('@surea11y/core').occurrenceSeverity === 'function';
+const needsGraded = { skip: !GRADED && 'needs @surea11y/core 1.20' };
+
+// A rule that grades its findings: data-grade names each one's criterion,
+// and data-lean makes it a question that leans that way.
+const GRADED_RULES = `module.exports = [{
+  id: 'org-graded',
+  meta: {
+    title: 'Graded',
+    defaultSeverity: 'serious',
+    severities: [
+      { severity: 'moderate', key: 'mild', when: 'A mild case.', why: 'Some text still shows.' },
+      { severity: 'serious', key: 'bad', when: 'A bad case.', why: 'The text is lost.' }
+    ]
+  },
+  runInPage(ctx) {
+    const occurrences = ctx.helpers.queryAll('[data-grade]').map((el) => {
+      const lean = el.getAttribute('data-lean');
+      return {
+        selector: ctx.helpers.buildSelector(el),
+        html: el.outerHTML,
+        summary: 'Graded ' + el.textContent + '.',
+        severityBasis: { key: el.getAttribute('data-grade') },
+        ...(lean
+          ? {
+              occurrenceOutcome: 'cantTell',
+              uncertainty: { code: 'judgement-required', needed: 'A person decides.' },
+              lean: { toward: lean, why: 'It looks that way.' }
+            }
+          : {})
+      };
+    });
+    const fails = occurrences.some((o) => !o.occurrenceOutcome);
+    const outcome = fails ? 'fail' : occurrences.length ? 'cantTell' : 'pass';
+    return { ruleId: ctx.rule.ruleId, outcome, occurrences };
+  }
+}];`;
+
+function gradedPage(name, body) {
+  const page = path.join(tmpDir, `${name}.html`);
+  fs.writeFileSync(
+    page,
+    `<!doctype html><html lang="en"><head><title>T</title></head><body><main>${body}</main></body></html>`
+  );
+  const rules = path.join(tmpDir, `${name}-rules.js`);
+  fs.writeFileSync(rules, GRADED_RULES);
+  return { page, args: ['--custom-rules', rules, '--rules', 'org-graded'] };
+}
+
+const SERIOUS_QUESTION = '<p data-grade="bad" data-lean="pass">a</p>';
+
+test('CLI: --fail-on-lean counts each likely failure at its own severity', needsGraded, () => {
+  const moderate = gradedPage(
+    'graded-lean-moderate',
+    `${SERIOUS_QUESTION}<p data-grade="mild" data-lean="fail">b</p>`
+  );
+  const gate = ['--fail-on-lean', '--fail-on-severity', 'serious'];
+  const below = run(['scan', moderate.page, ...moderate.args, ...gate]);
+  assert.equal(below.status, 0);
+  assert.match(below.stdout, /--fail-on-lean: 0 of them fail the run/);
+
+  const serious = gradedPage(
+    'graded-lean-serious',
+    `${SERIOUS_QUESTION}<p data-grade="bad" data-lean="fail">b</p>`
+  );
+  const at = run(['scan', serious.page, ...serious.args, ...gate]);
+  assert.equal(at.status, 1);
+  assert.match(at.stdout, /--fail-on-lean: 1 of them fails the run/);
+});
+
+test('CLI: --baseline counts each new failure at its own severity', needsGraded, () => {
+  const known = gradedPage('graded-baseline-known', '<p data-grade="bad">a</p>');
+  const baseline = path.join(tmpDir, 'graded-baseline.json');
+  run(['scan', known.page, ...known.args, '--write-baseline', baseline]);
+  const gate = ['--baseline', baseline, '--fail-on-severity', 'serious'];
+
+  const moderate = gradedPage(
+    'graded-baseline-moderate',
+    '<p data-grade="bad">a</p><p data-grade="mild">b</p>'
+  );
+  const below = run(['scan', moderate.page, ...moderate.args, ...gate]);
+  assert.equal(below.status, 0);
+  assert.match(below.stdout, /org-graded {2}\(serious, 2 fail occurrence\(s\)\)/);
+  assert.match(
+    below.stdout,
+    /NEW \(not in baseline, 1 occurrence\(s\)\):\n {2}- org-graded \(moderate\): /
+  );
+
+  const serious = gradedPage(
+    'graded-baseline-serious',
+    '<p data-grade="bad">a</p><p data-grade="bad">b</p>'
+  );
+  assert.equal(run(['scan', serious.page, ...serious.args, ...gate]).status, 1);
+});
+
+test(
+  'CLI: --baseline --fail-on-lean counts each new likely failure at its own severity',
+  needsGraded,
+  () => {
+    const known = gradedPage('graded-lean-baseline-known', SERIOUS_QUESTION);
+    const baseline = path.join(tmpDir, 'graded-lean-baseline.json');
+    run(['scan', known.page, ...known.args, '--fail-on-lean', '--write-baseline', baseline]);
+    const gate = ['--fail-on-lean', '--baseline', baseline, '--fail-on-severity', 'serious'];
+
+    const moderate = gradedPage(
+      'graded-lean-baseline-moderate',
+      `${SERIOUS_QUESTION}<p data-grade="mild" data-lean="fail">b</p>`
+    );
+    assert.equal(run(['scan', moderate.page, ...moderate.args, ...gate]).status, 0);
+
+    const serious = gradedPage(
+      'graded-lean-baseline-serious',
+      `${SERIOUS_QUESTION}<p data-grade="bad" data-lean="fail">b</p>`
+    );
+    assert.equal(run(['scan', serious.page, ...serious.args, ...gate]).status, 1);
+  }
+);
+
+test('CLI: the summary gives a graded finding its own severity and why', needsGraded, () => {
+  const { page, args } = gradedPage(
+    'graded-summary',
+    `<p data-grade="mild">a</p>${SERIOUS_QUESTION}<p data-grade="mild" data-lean="fail">b</p>`
+  );
+  const { stdout } = run(['scan', page, ...args]);
+  assert.match(stdout, /\n {6}Graded a\.\n {6}severity: moderate — Some text still shows\.\n/);
+  assert.match(
+    stdout,
+    /\n {2}- org-graded \(moderate\): [^\n]+\n {4}Graded b\.\n {4}severity: moderate — Some text still shows\.\n {4}why: /
+  );
+});
