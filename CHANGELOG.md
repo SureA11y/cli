@@ -4,6 +4,18 @@ All notable changes to this package are documented here. This project adheres to
 
 ## Unreleased
 
+## 1.8.1
+
+Works with `@surea11y/core` 1.20 and 1.21, and `@surea11y/binding-base` 1.11.0 or later. A new install takes core 1.21, which changes what a plain `surea11y scan` reports:
+
+- **Best practices are optional.** A scan that selects no rules no longer runs the rules that map to no WCAG criterion, such as `region`, `heading-order` and `empty-heading`. To keep them, add `--best-practices` to a `--wcag` or `--profile` scan; on its own it runs only those.
+- **18 best-practice rules now fail** what they used to ask about, such as a skipped heading level, so a run that includes them can turn red.
+- **`link-line-contrast` is new**, and text on a simple gradient is measured. Either can add findings.
+
+### Changed
+
+- The README and `docs/CLI.md` show core 1.21's output.
+
 ## 1.8.0
 
 Requires `@surea11y/core` 1.20.0 and `@surea11y/binding-base` 1.11.0, installed with it, so every scan grades each finding.

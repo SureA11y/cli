@@ -25,8 +25,8 @@ $ surea11y scan ./index.html
 
 
 surea11y scan: file:///path/to/index.html
-  engine: @surea11y/core 1.20.0
-  pass: 16   fail: 4   cantTell: 4   notApplicable: 130
+  engine: @surea11y/core 1.21.0
+  pass: 10   fail: 4   cantTell: 4   notApplicable: 107
 
   occurrences by tier: fail: 4   cantTell: 4
   needs review: likely fail: 1   likely pass: 0   needs a person: 3
@@ -73,15 +73,17 @@ FAIL (4 rule(s)):
       the image is purely decorative.
 
 LIKELY FAIL — confirm (1 occurrence(s)):
-  - heading-order (moderate): html > body > main > h3
-    This level-3 heading "Details" follows the level-1 heading "Welcome",
-    skipping a level.
-    severity: moderate — A screen reader user moving by headings may think a
-    section is missing or misread how the sections nest, though the content can
-    still be read.
-    why: The heading skips a level after the one before it.
+  - heading-quality (moderate): html > body > main > h2
+    This heading's accessible name ("Heading") is a placeholder rather than a
+    description of the content it introduces.
+    severity: moderate — Screen reader users moving by headings can't tell what
+    the section holds from its heading, and must read into it to find out.
+    why: The heading is text a template leaves in place, which describes no
+    content.
+    caution: A design-system or documentation page can show such a heading as a
+    sample.
 
-cantTell — needs human review (4 rule(s)): heading-order, link-name-quality,
+cantTell — needs human review (4 rule(s)): heading-quality, link-name-quality,
 manual-review, page-title-patterns
 
 criteria (WCAG 2.2):
@@ -112,7 +114,7 @@ The `criteria` block reads the same scan by WCAG criterion, the way people usual
 
 That last line is the point of the engine: rules that *cannot* be settled from static markup are reported as `cantTell` and routed to a human, instead of being silently dropped or guessed at. With `@surea11y/core` 1.14 no criterion is listed as passing yet: one passes only when its rules check all it asks, so where they all pass it is left for a person to check the rest.
 
-The questions say more than that. The summary counts them by what a reviewer does with them: *likely fail* (the page's evidence points to a failure: the heading above skips a level), *likely pass*, and *needs a person*, and lists the likely failures with the reason each leans that way. Every question in `--json` and in the reports carries the steps to answer it (`howToCheck`). `cantTell` doesn't affect the exit code, unless you pass `--fail-on-lean`, which fails the run on the likely failures too. See [Questions that likely fail](./docs/CLI.md#questions-that-likely-fail).
+The questions say more than that. The summary counts them by what a reviewer does with them: *likely fail* (the page's evidence points to a failure: the heading above only says "Heading"), *likely pass*, and *needs a person*, and lists the likely failures with the reason each leans that way. Every question in `--json` and in the reports carries the steps to answer it (`howToCheck`). `cantTell` doesn't affect the exit code, unless you pass `--fail-on-lean`, which fails the run on the likely failures too. See [Questions that likely fail](./docs/CLI.md#questions-that-likely-fail).
 
 Exit code `0` = clean, `1` = at least one `fail` on some page (the CI-gating case; `--fail-on-severity serious` counts only serious and critical ones; `--fail-on-lean` adds the likely failures), `2` = usage error or the scan couldn't run, including a scan that would have checked nothing or less than asked (a `--rules`/`--tags` typo, a `--context` selector that matches nothing, a custom rule or a pack that didn't run, a `--profile` that wasn't applied, a scan its `--time-budget` cut short unless `--allow-incomplete`). `--profile` can be repeated to judge a page by several profiles at once (`@surea11y/core` 1.15).
 
@@ -138,7 +140,7 @@ Each page gets its own section of the summary, and a last line counts the pages 
 **A severity gate.** Every failure is still reported; only those at the level or above fail the run:
 
 ```
-$ surea11y scan --urls pages.txt --fail-on-severity serious
+$ surea11y scan --urls pages.txt --wcag 2.2 --best-practices --fail-on-severity serious
 
 ...
 FAIL (2 rule(s)):
