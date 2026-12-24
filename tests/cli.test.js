@@ -122,7 +122,7 @@ test('CLI: aria-prohibited-attr mixed fail+cantTell page shows separated tier co
   const file = path.join(tmpDir, 'aria-prohibited-attr-mixed.html');
   fs.writeFileSync(
     file,
-    '<!doctype html><html lang="en"><head><title>T</title></head><body><span id="roleless_canttell" aria-label="Custom label">Visible text</span><span id="roleless_fail" aria-label="icon-only"></span></body></html>'
+    '<!doctype html><html lang="en"><head><title>T</title></head><body><span id="roleless_canttell" aria-label="Custom label">Visible text</span><span id="roleless_fail" aria-label="icon-only" onclick="save()"></span></body></html>'
   );
 
   const { stdout, status } = run(['scan', file, '--rules', 'aria-prohibited-attr']);
@@ -1346,8 +1346,10 @@ test('CLI: the pack example in docs/CLI.md prints the output it shows', () => {
     { cwd: project }
   );
   assert.equal(status, 1);
-  // The doc names the core it was written against; any later core prints its own.
-  const anyCore = (text) => text.replace(/(engine: @surea11y\/core )\S+/, '$1x.y.z');
+  // The doc names the core it was written against; any later core prints its own
+  // version, and counts the rules it adds.
+  const anyCore = (text) =>
+    text.replace(/(engine: @surea11y\/core )\S+/, '$1x.y.z').replace(/(notApplicable: )\d+/, '$1n');
   assert.equal(
     anyCore(stdout.replace(/file:\/\/\S*\/page\.html/, 'file:///path/to/page.html')).trim(),
     anyCore(expected).trim()
@@ -1446,18 +1448,18 @@ test('CLI: --wcag-level AAAA exits 2 naming the flag', () => {
   assert.match(stderr, /Error: --wcag-level must be "A", "AA" or "AAA", not "AAAA"\./);
 });
 
-test('CLI: an empty heading fails a scan with no selection, and not a --wcag one', () => {
+test('CLI: an empty heading fails a --best-practices scan, and not a --wcag one', () => {
   const page = path.join(tmpDir, 'empty-heading.html');
   fs.writeFileSync(
     page,
     '<!doctype html><html lang="en"><head><title>T</title></head><body><main><h1>Hi</h1><h2></h2></main></body></html>'
   );
-  const unscoped = run(['scan', page, '--json']);
-  const failed = JSON.parse(unscoped.stdout)
+  const practices = run(['scan', page, '--best-practices', '--json']);
+  const failed = JSON.parse(practices.stdout)
     .checksResults.filter((r) => r.outcome === 'fail')
     .map((r) => r.ruleId);
   assert.ok(failed.includes('empty-heading'), JSON.stringify(failed));
-  assert.equal(unscoped.status, 1);
+  assert.equal(practices.status, 1);
 
   const wcag = run(['scan', page, '--wcag', '2.2', '--json']);
   assert.ok(!JSON.parse(wcag.stdout).checksResults.some((r) => r.ruleId === 'empty-heading'));
@@ -1465,15 +1467,15 @@ test('CLI: an empty heading fails a scan with no selection, and not a --wcag one
 
 // --- core 1.14: questions that likely fail, gating on them, and baselines ---------------
 
-// heading-order (a best practice, minor) and invalid-field-error-message
+// image-redundant-alt (a best practice) and invalid-field-error-message
 // (3.3.1, serious) both lean fail here; neither fails.
 const LEAN_PAGE = `<!doctype html><html lang="en"><head><title>Sign up</title></head><body><main>
-<h1>Sign up</h1><h3>Your details</h3>
+<h1>Sign up</h1><a href="/"><img src="home.png" alt="Home">Home</a>
 <label for="email">Email</label><input id="email" aria-invalid="true" aria-errormessage="email-error">
 <p id="email-error" hidden>Enter an email address.</p>
 </main></body></html>`;
 
-const LEAN_RULES = ['--rules', 'heading-order,invalid-field-error-message'];
+const LEAN_RULES = ['--rules', 'image-redundant-alt,invalid-field-error-message'];
 
 function leanPage(name, html = LEAN_PAGE) {
   const page = path.join(tmpDir, `${name}.html`);
@@ -1495,7 +1497,7 @@ test('CLI: --help lists the 1.14 options', () => {
 
 test('CLI: the summary counts the questions by review group and lists the likely failures with their reason', () => {
   const page = leanPage('lean-summary');
-  const { stdout, status } = run(['scan', page]);
+  const { stdout, status } = run(['scan', page, ...LEAN_RULES]);
   assert.equal(status, 0, 'questions do not fail the run');
   assert.match(
     stdout,
@@ -1503,7 +1505,7 @@ test('CLI: the summary counts the questions by review group and lists the likely
   );
   const heading = require('@surea11y/core')
     .getChecksCatalog()
-    .find((x) => x.ruleId === 'heading-order').defaultSeverity;
+    .find((x) => x.ruleId === 'image-redundant-alt').defaultSeverity;
   // A core that grades its findings prints each one's severity and why under it.
   const graded = String.raw`(?:\n {4}severity: [^\n]+)?`;
   assert.match(
@@ -1511,11 +1513,11 @@ test('CLI: the summary counts the questions by review group and lists the likely
     new RegExp(
       String.raw`LIKELY FAIL — confirm \(2 occurrence\(s\)\):\n {2}- invalid-field-error-message \(serious\): #email\n {4}[^\n]+` +
         graded +
-        String.raw`\n {4}why: [^\n]+\n {2}- heading-order \(` +
+        String.raw`\n {4}why: [^\n]+\n {2}- image-redundant-alt \(` +
         heading +
-        String.raw`\): html > body > main > h3\n {4}[^\n]+` +
+        String.raw`\): [^\n]*img\n {4}[^\n]+` +
         graded +
-        String.raw`\n {4}why: The heading skips a level`
+        String.raw`\n {4}why: [^\n]+`
     )
   );
   assert.doesNotMatch(stdout, /--fail-on-lean:/);
@@ -1544,7 +1546,7 @@ test('CLI: --fail-on-lean exits 1 on a likely failure; --lean-fail-wcag-only cou
     'scan',
     page,
     '--rules',
-    'heading-order',
+    'image-redundant-alt',
     '--fail-on-lean',
     '--lean-fail-wcag-only'
   ]);
@@ -1559,12 +1561,12 @@ test('CLI: --fail-on-lean follows --fail-on-severity', () => {
   const levels = ['minor', 'moderate', 'serious', 'critical'];
   const heading = require('@surea11y/core')
     .getChecksCatalog()
-    .find((r) => r.ruleId === 'heading-order').defaultSeverity;
+    .find((r) => r.ruleId === 'image-redundant-alt').defaultSeverity;
   const minorOnly = run([
     'scan',
     page,
     '--rules',
-    'heading-order',
+    'image-redundant-alt',
     '--fail-on-lean',
     '--fail-on-severity',
     levels[levels.indexOf(heading) + 1]
@@ -1600,11 +1602,14 @@ test('CLI: --fail-on-lean makes JUnit fail and SARIF raise the likely failures',
 
   run(['scan', page, ...LEAN_RULES, '--junit', junit, '--sarif', sarif]);
   assert.doesNotMatch(fs.readFileSync(junit, 'utf8'), /type="leanFail"/);
-  assert.deepEqual(levels(), ['heading-order:warning', 'invalid-field-error-message:warning']);
+  assert.deepEqual(levels(), [
+    'image-redundant-alt:warning',
+    'invalid-field-error-message:warning'
+  ]);
 
   run(['scan', page, ...LEAN_RULES, '--fail-on-lean', '--junit', junit, '--sarif', sarif]);
   assert.equal((fs.readFileSync(junit, 'utf8').match(/type="leanFail"/g) || []).length, 2);
-  assert.deepEqual(levels(), ['heading-order:error', 'invalid-field-error-message:error']);
+  assert.deepEqual(levels(), ['image-redundant-alt:error', 'invalid-field-error-message:error']);
 
   run([
     'scan',
@@ -1618,7 +1623,7 @@ test('CLI: --fail-on-lean makes JUnit fail and SARIF raise the likely failures',
     sarif
   ]);
   assert.equal((fs.readFileSync(junit, 'utf8').match(/type="leanFail"/g) || []).length, 1);
-  assert.deepEqual(levels(), ['heading-order:warning', 'invalid-field-error-message:error']);
+  assert.deepEqual(levels(), ['image-redundant-alt:warning', 'invalid-field-error-message:error']);
 });
 
 test('CLI: --write-baseline --fail-on-lean records the likely failures, and --baseline accepts them', () => {
@@ -1637,7 +1642,7 @@ test('CLI: --write-baseline --fail-on-lean records the likely failures, and --ba
   assert.equal(written.status, 0);
   const entries = JSON.parse(fs.readFileSync(baseline, 'utf8')).entries;
   assert.deepEqual(entries.map((e) => [e.ruleId, e.lean]).sort(), [
-    ['heading-order', 'fail'],
+    ['image-redundant-alt', 'fail'],
     ['invalid-field-error-message', 'fail']
   ]);
 
@@ -1645,14 +1650,17 @@ test('CLI: --write-baseline --fail-on-lean records the likely failures, and --ba
   assert.equal(known.status, 0);
   assert.match(known.stdout, /baseline likely failures: 2 known, 0 new, 0 stale/);
 
-  // A second skipped heading is new.
-  const changed = leanPage('lean-baseline', LEAN_PAGE.replace('</main>', '<h5>More</h5></main>'));
+  // A second repeated alternative is new.
+  const changed = leanPage(
+    'lean-baseline',
+    LEAN_PAGE.replace('</main>', '<a href="/help"><img src="help.png" alt="Help">Help</a></main>')
+  );
   const fresh = run(['scan', changed, ...LEAN_RULES, '--fail-on-lean', '--baseline', baseline]);
   assert.equal(fresh.status, 1);
   assert.match(fresh.stdout, /baseline likely failures: 2 known, 1 new, 0 stale/);
   assert.match(
     fresh.stdout,
-    /NEW likely failures \(not in baseline, 1 occurrence\(s\)\):\n {2}- heading-order(?: \([a-z]+\))?: /
+    /NEW likely failures \(not in baseline, 1 occurrence\(s\)\):\n {2}- image-redundant-alt(?: \([a-z]+\))?: /
   );
   const json = JSON.parse(
     run(['scan', changed, ...LEAN_RULES, '--fail-on-lean', '--baseline', baseline, '--json']).stdout
@@ -1660,7 +1668,7 @@ test('CLI: --write-baseline --fail-on-lean records the likely failures, and --ba
   assert.equal(json.baseline.leanFail.newCount, 1);
   assert.equal(json.baseline.leanFail.knownCount, 2);
 
-  // Only heading-order's new finding is new, and --lean-fail-wcag-only leaves it out.
+  // Only image-redundant-alt's new finding is new, and --lean-fail-wcag-only leaves it out.
   const wcagOnly = run([
     'scan',
     changed,

@@ -564,9 +564,9 @@ test(
   async () => {
     fs.writeFileSync(
       path.join(dir, 'questions.html'),
-      '<!doctype html><html lang="en"><head><title>Questions</title></head><body><main><h1>Q</h1><h3>Details</h3></main></body></html>'
+      '<!doctype html><html lang="en"><head><title>Questions</title></head><body><main><h1>Q</h1><h2>Heading</h2></main></body></html>'
     );
-    const args = ['--rules', 'heading-order', '--json'];
+    const args = ['--rules', 'heading-quality', '--json'];
     const steps = (stdout) =>
       JSON.parse(stdout).checksResults[0].occurrences.map((o) => o.howToCheck);
     const browser = steps(

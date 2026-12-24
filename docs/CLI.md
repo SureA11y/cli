@@ -172,10 +172,11 @@ LIKELY FAIL — confirm (2 occurrence(s)):
     This field is marked invalid, but the error message aria-errormessage names ("Bad") is hidden by hidden="" on <span id="err">.
     severity: serious — A person the error doesn't reach, a screen reader user at least, must guess what is wrong with the field before they can correct it and go on.
     why: The error message tied to the field is hidden, so the error is probably not told.
-  - heading-order (moderate): html > body > main > h3
-    This level-3 heading "Your details" follows the level-1 heading "Sign up", skipping a level.
-    severity: moderate — A screen reader user moving by headings may think a section is missing or misread how the sections nest, though the content can still be read.
-    why: The heading skips a level after the one before it.
+  - heading-quality (moderate): html > body > main > h2
+    This heading's accessible name ("Heading") is a placeholder rather than a description of the content it introduces.
+    severity: moderate — Screen reader users moving by headings can't tell what the section holds from its heading, and must read into it to find out.
+    why: The heading is text a template leaves in place, which describes no content.
+    caution: A design-system or documentation page can show such a heading as a sample.
 ```
 
 *Likely fail* is a question whose evidence points to a failure, *likely pass* one whose evidence points to a pass, and *needs a person* one with no evidence either way. A likely failure is still a question: a reviewer who checks it and finds it passes is right.
@@ -189,7 +190,7 @@ surea11y scan ./dist/index.html --fail-on-lean
 surea11y scan ./dist/index.html --fail-on-lean --lean-fail-wcag-only --junit a11y.junit.xml --sarif a11y.sarif
 ```
 
-- The findings it counts are core's `leaningFailures(result)`: those of a rule whose every WCAG criterion is outside the scan's target are left out. The best-practice rules' facts lean fail without condition (a skipped heading level in `heading-order`), so `--lean-fail-wcag-only` counts only the likely failures of rules mapped to a WCAG criterion in the target (`{ wcagOnly: true }`). Above, `--fail-on-lean` counts both findings, and with `--lean-fail-wcag-only` only `invalid-field-error-message`'s (3.3.1).
+- The findings it counts are core's `leaningFailures(result)`: those of a rule whose every WCAG criterion is outside the scan's target are left out. With `--best-practices`, `--lean-fail-wcag-only` counts only the likely failures of rules mapped to a WCAG criterion in the target (`{ wcagOnly: true }`), and leaves out a best practice's, such as a link image whose alternative repeats the link's text (`image-redundant-alt`).
 - With `--fail-on-severity`, only the likely failures at that severity or above count, each at its own severity where its rule grades its findings.
 - `--junit` reports a rule with a likely failure as a failing test (`leanFailAs: 'failure'`), saying why it likely fails, the lean's caution and the steps to confirm it, and `--sarif` raises each likely failure to `error` (`leanFailAs: 'error'`). Both follow `--lean-fail-wcag-only` (`leanFailWcagOnly`). Without `--fail-on-lean`, they report questions as before: skipped tests, and SARIF results below `error`.
 - The summary says how many of the likely failures listed fail the run (`--fail-on-lean: 1 of them fails the run`), and with several pages the closing line counts the pages "with failures or likely failures".
